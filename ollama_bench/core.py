@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field, asdict
 from datetime import datetime
 from pathlib import Path
@@ -65,6 +66,41 @@ class RoundResult:
     total_ms: float = 0.0        # total duration (ms)
     memory_mb: float = 0.0       # Ollama process RSS (MB)
     error: str = ""
+
+
+@dataclass
+class ParallelResult:
+    """Result for one parallelism level in a parallel sweep."""
+
+    parallelism: int
+    avg_gen_speed: float = 0.0       # avg tokens/sec across all parallel requests
+    total_throughput: float = 0.0    # total tokens/sec (all requests combined)
+    avg_ttft_ms: float = 0.0
+    avg_total_ms: float = 0.0
+    wall_time_ms: float = 0.0       # actual wall clock for the entire batch
+    memory_mb: float = 0.0
+    errors: int = 0
+
+
+@dataclass
+class ParallelSweepReport:
+    """Full report for a parallel sweep benchmark."""
+
+    model: str
+    max_parallel: int
+    seed: int = 42
+    temperature: float = 0.0
+    timestamp: str = ""
+    ollama_host: str = ""
+    results: list[ParallelResult] = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, d: dict) -> ParallelSweepReport:
+        results = [ParallelResult(**r) for r in d.pop("results", [])]
+        return cls(**d, results=results)
 
 
 @dataclass
@@ -146,6 +182,33 @@ class OllamaBenchmark:
         resp.raise_for_status()
         return resp.json(), wall_ms
 
+    def _send_request_independent(
+        self, messages: list[dict[str, str]]
+    ) -> tuple[dict, float]:
+        """Send a request using a fresh httpx client (thread-safe)."""
+        payload = {
+            "model": self.model,
+            "messages": messages,
+            "stream": False,
+            "options": {
+                "temperature": self.temperature,
+                "seed": self.seed,
+            },
+        }
+
+        client = httpx.Client(
+            base_url=self.host,
+            timeout=httpx.Timeout(connect=10.0, read=600.0, write=10.0, pool=10.0),
+        )
+        try:
+            start = time.perf_counter()
+            resp = client.post("/api/chat", json=payload)
+            wall_ms = (time.perf_counter() - start) * 1000
+            resp.raise_for_status()
+            return resp.json(), wall_ms
+        finally:
+            client.close()
+
     def _extract_metrics(
         self, data: dict, wall_ms: float, memory_mb: float, round_num: int
     ) -> RoundResult:
@@ -174,6 +237,194 @@ class OllamaBenchmark:
             total_ms=round(total_duration / 1e6, 1),
             memory_mb=round(memory_mb, 1),
         )
+
+    # ─── Parallel sweep ──────────────────────────────────────
+
+    def run_parallel_sweep(
+        self, max_parallel: int = 10
+    ) -> ParallelSweepReport:
+        """Sweep parallelism from 1→max_parallel, measuring performance cliff."""
+        report = ParallelSweepReport(
+            model=self.model,
+            max_parallel=max_parallel,
+            seed=self.seed,
+            temperature=self.temperature,
+            timestamp=datetime.now().isoformat(),
+            ollama_host=self.host,
+        )
+
+        prompt = SUSTAINED_PROMPT
+        messages = [{"role": "user", "content": prompt}]
+
+        console.print(
+            Panel(
+                f"[bold]Model:[/bold] {self.model}\n"
+                f"[bold]Mode:[/bold] parallel-sweep (1 → {max_parallel})\n"
+                f"[bold]Seed:[/bold] {self.seed} | Temp: {self.temperature}\n"
+                f"[bold]System RAM:[/bold] {psutil.virtual_memory().total / (1024**3):.0f} GB",
+                title="[bold magenta]🏋️ ollama-bench — Parallel Sweep[/bold magenta]",
+                border_style="magenta",
+            )
+        )
+
+        # Warm-up: single request to ensure model is loaded
+        console.print("  [dim]Warming up (loading model)...[/dim]", end=" ")
+        try:
+            self._send_request(messages)
+            console.print("[green]✓[/green]")
+        except Exception as e:
+            console.print(f"[red]✗ {e}[/red]")
+            return report
+
+        table = Table(show_header=True, header_style="bold cyan")
+        table.add_column("P", justify="center", width=4)
+        table.add_column("Avg Gen t/s", justify="right", width=12)
+        table.add_column("Throughput t/s", justify="right", width=14)
+        table.add_column("Avg TTFT(ms)", justify="right", width=12)
+        table.add_column("Wall Time(ms)", justify="right", width=13)
+        table.add_column("Mem(MB)", justify="right", width=9)
+        table.add_column("Errors", justify="right", width=6)
+
+        for p in range(1, max_parallel + 1):
+            console.print(f"  [dim]Parallel {p}/{max_parallel}...[/dim]", end=" ")
+
+            mem_before = self._get_ollama_memory_mb()
+            wall_start = time.perf_counter()
+
+            # Fire p requests concurrently
+            results: list[tuple[dict, float]] = []
+            errors = 0
+
+            with ThreadPoolExecutor(max_workers=p) as pool:
+                futures = [
+                    pool.submit(self._send_request_independent, messages)
+                    for _ in range(p)
+                ]
+                for fut in as_completed(futures):
+                    try:
+                        results.append(fut.result())
+                    except Exception:
+                        errors += 1
+
+            wall_ms = (time.perf_counter() - wall_start) * 1000
+            mem_after = self._get_ollama_memory_mb()
+
+            # Aggregate metrics
+            gen_speeds = []
+            ttfts = []
+            total_ms_list = []
+            total_output_tokens = 0
+
+            for data, _ in results:
+                eval_count = data.get("eval_count", 0)
+                eval_duration = data.get("eval_duration", 1)
+                prompt_eval_duration = data.get("prompt_eval_duration", 1)
+                total_duration = data.get("total_duration", 0)
+
+                if eval_duration > 0:
+                    gen_speeds.append(eval_count / eval_duration * 1e9)
+                ttfts.append(prompt_eval_duration / 1e6)
+                total_ms_list.append(total_duration / 1e6)
+                total_output_tokens += eval_count
+
+            avg_gen = sum(gen_speeds) / len(gen_speeds) if gen_speeds else 0
+            throughput = total_output_tokens / (wall_ms / 1000) if wall_ms > 0 else 0
+            avg_ttft = sum(ttfts) / len(ttfts) if ttfts else 0
+            avg_total = sum(total_ms_list) / len(total_ms_list) if total_ms_list else 0
+            memory = max(mem_before, mem_after)
+
+            pr = ParallelResult(
+                parallelism=p,
+                avg_gen_speed=round(avg_gen, 2),
+                total_throughput=round(throughput, 2),
+                avg_ttft_ms=round(avg_ttft, 1),
+                avg_total_ms=round(avg_total, 1),
+                wall_time_ms=round(wall_ms, 1),
+                memory_mb=round(memory, 1),
+                errors=errors,
+            )
+            report.results.append(pr)
+
+            # Color based on speed relative to baseline
+            baseline = report.results[0].avg_gen_speed if report.results else avg_gen
+            ratio = avg_gen / baseline if baseline > 0 else 1
+            color = "green" if ratio > 0.8 else "yellow" if ratio > 0.5 else "red"
+            err_str = f"[red]{errors}[/red]" if errors else "0"
+
+            table.add_row(
+                str(p),
+                f"[{color}]{avg_gen:.1f}[/{color}]",
+                f"{throughput:.1f}",
+                f"{avg_ttft:.0f}",
+                f"{wall_ms:.0f}",
+                f"{memory:.0f}",
+                err_str,
+            )
+            console.print(
+                f"[{color}]{avg_gen:.1f} t/s[/{color}] | "
+                f"Throughput: {throughput:.1f} t/s | "
+                f"Mem: {memory:.0f} MB"
+            )
+
+        console.print()
+        console.print(table)
+        self._print_parallel_summary(report)
+        return report
+
+    @staticmethod
+    def _print_parallel_summary(report: ParallelSweepReport) -> None:
+        """Print summary of parallel sweep with cliff detection."""
+        if not report.results:
+            return
+
+        first = report.results[0]
+        speeds = [r.avg_gen_speed for r in report.results]
+        mems = [r.memory_mb for r in report.results]
+        throughputs = [r.total_throughput for r in report.results]
+
+        # Find the cliff: where gen speed drops > 50% from baseline
+        cliff_p = None
+        for r in report.results:
+            if first.avg_gen_speed > 0 and r.avg_gen_speed / first.avg_gen_speed < 0.5:
+                cliff_p = r.parallelism
+                break
+
+        # Find peak throughput
+        peak_tp = max(report.results, key=lambda r: r.total_throughput)
+
+        cliff_msg = (
+            f"[red]⚠ Performance cliff at P={cliff_p} "
+            f"(gen speed < 50% of baseline)[/red]"
+            if cliff_p
+            else "[green]✓ No cliff detected in this range[/green]"
+        )
+
+        console.print(
+            Panel(
+                f"[bold]Baseline (P=1):[/bold] {first.avg_gen_speed:.1f} t/s | "
+                f"Mem: {first.memory_mb:.0f} MB\n"
+                f"[bold]Peak Throughput:[/bold] P={peak_tp.parallelism} → "
+                f"{peak_tp.total_throughput:.1f} t/s\n"
+                f"[bold]Memory Growth:[/bold] {first.memory_mb:.0f} → {mems[-1]:.0f} MB "
+                f"(+{mems[-1] - first.memory_mb:.0f} MB)\n"
+                f"{cliff_msg}\n"
+                f"[bold]Gen Speed:[/bold]  {_make_sparkline(speeds)}\n"
+                f"[bold]Throughput:[/bold] {_make_sparkline(throughputs)}\n"
+                f"[bold]Memory:[/bold]     {_make_sparkline(mems)}",
+                title="[bold cyan]📊 Parallel Sweep Summary[/bold cyan]",
+                border_style="cyan",
+            )
+        )
+
+    @staticmethod
+    def save_parallel_report(report: ParallelSweepReport, path: str) -> None:
+        Path(path).write_text(
+            json.dumps(report.to_dict(), indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        console.print(f"[green]💾 Results saved to {path}[/green]")
+
+    # ─── Context growth & sustained modes ─────────────────────
 
     def run_context_growth(
         self,

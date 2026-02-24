@@ -28,8 +28,12 @@ def main() -> None:
     )
     parser.add_argument(
         "--mode", default="context-growth",
-        choices=["context-growth", "sustained"],
+        choices=["context-growth", "sustained", "parallel-sweep"],
         help="Benchmark mode (default: context-growth)",
+    )
+    parser.add_argument(
+        "--max-parallel", type=int, default=10,
+        help="Max parallelism for parallel-sweep mode (default: 10)",
     )
     parser.add_argument(
         "--output", default=None,
@@ -97,12 +101,18 @@ def main() -> None:
     )
 
     try:
-        if args.mode == "sustained":
+        if args.mode == "parallel-sweep":
+            report = bench.run_parallel_sweep(max_parallel=args.max_parallel)
+            if args.output:
+                bench.save_parallel_report(report, args.output)
+        elif args.mode == "sustained":
             report = bench.run_sustained(
                 rounds=args.rounds,
                 system_prompt=system_prompt,
                 system_prompt_label=args.system_prompt_label,
             )
+            if args.output:
+                bench.save_report(report, args.output)
         else:
             report = bench.run_context_growth(
                 prompts=custom_prompts,
@@ -110,9 +120,8 @@ def main() -> None:
                 system_prompt=system_prompt,
                 system_prompt_label=args.system_prompt_label,
             )
-
-        if args.output:
-            bench.save_report(report, args.output)
+            if args.output:
+                bench.save_report(report, args.output)
     finally:
         bench.close()
 
