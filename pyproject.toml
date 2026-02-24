@@ -1,0 +1,19 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ollama-bench"
+version = "0.1.0"
+description = "Performance benchmark tool for Ollama — measure token speed, TTFT, and memory over progressive requests"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+dependencies = [
+    "httpx>=0.27",
+    "rich>=13.0",
+    "psutil>=5.9",
+]
+
+[project.scripts]
+ollama-bench = "ollama_bench.cli:main"
