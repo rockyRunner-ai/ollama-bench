@@ -1,0 +1,185 @@
+{
+  "model": "qwen2.5-coder:7b",
+  "num_ctx": 32768,
+  "max_parallel": 16,
+  "timestamp": "2026-02-25T21:41:02.400356",
+  "system_ram_gb": 32.0,
+  "results": [
+    {
+      "parallelism": 1,
+      "avg_gen_speed": 21.65,
+      "total_throughput": 21.36,
+      "avg_ttft_ms": 46.5,
+      "wall_time_ms": 15775.3,
+      "memory_mb": 5601.8,
+      "swap_used_mb": 2581.4,
+      "page_outs": 0,
+      "errors": 0
+    },
+    {
+      "parallelism": 2,
+      "avg_gen_speed": 15.89,
+      "total_throughput": 31.02,
+      "avg_ttft_ms": 192.7,
+      "wall_time_ms": 21724.5,
+      "memory_mb": 6631.8,
+      "swap_used_mb": 2573.4,
+      "page_outs": 0,
+      "errors": 0
+    },
+    {
+      "parallelism": 3,
+      "avg_gen_speed": 10.8,
+      "total_throughput": 31.57,
+      "avg_ttft_ms": 429.4,
+      "wall_time_ms": 32027.7,
+      "memory_mb": 7610.2,
+      "swap_used_mb": 2573.4,
+      "page_outs": 0,
+      "errors": 0
+    },
+    {
+      "parallelism": 4,
+      "avg_gen_speed": 6.69,
+      "total_throughput": 26.2,
+      "avg_ttft_ms": 703.3,
+      "wall_time_ms": 51446.7,
+      "memory_mb": 8589.7,
+      "swap_used_mb": 2573.4,
+      "page_outs": 0,
+      "errors": 0
+    },
+    {
+      "parallelism": 5,
+      "avg_gen_speed": 4.98,
+      "total_throughput": 24.35,
+      "avg_ttft_ms": 1006.7,
+      "wall_time_ms": 69199.2,
+      "memory_mb": 9563.1,
+      "swap_used_mb": 2573.4,
+      "page_outs": 0,
+      "errors": 0
+    },
+    {
+      "parallelism": 6,
+      "avg_gen_speed": 4.78,
+      "total_throughput": 27.96,
+      "avg_ttft_ms": 1218.0,
+      "wall_time_ms": 72322.8,
+      "memory_mb": 10545.0,
+      "swap_used_mb": 2573.4,
+      "page_outs": 32,
+      "errors": 0
+    },
+    {
+      "parallelism": 7,
+      "avg_gen_speed": 3.84,
+      "total_throughput": 26.29,
+      "avg_ttft_ms": 1116.2,
+      "wall_time_ms": 89713.4,
+      "memory_mb": 11562.0,
+      "swap_used_mb": 2573.4,
+      "page_outs": 48,
+      "errors": 0
+    },
+    {
+      "parallelism": 8,
+      "avg_gen_speed": 3.15,
+      "total_throughput": 24.57,
+      "avg_ttft_ms": 2061.1,
+      "wall_time_ms": 109962.4,
+      "memory_mb": 12910.5,
+      "swap_used_mb": 2565.4,
+      "page_outs": 24,
+      "errors": 0
+    },
+    {
+      "parallelism": 9,
+      "avg_gen_speed": 3.42,
+      "total_throughput": 29.23,
+      "avg_ttft_ms": 4013.6,
+      "wall_time_ms": 103996.2,
+      "memory_mb": 11873.5,
+      "swap_used_mb": 2557.4,
+      "page_outs": 11,
+      "errors": 0
+    },
+    {
+      "parallelism": 10,
+      "avg_gen_speed": 2.64,
+      "total_throughput": 25.33,
+      "avg_ttft_ms": 3337.9,
+      "wall_time_ms": 133345.7,
+      "memory_mb": 14887.7,
+      "swap_used_mb": 2557.4,
+      "page_outs": 27,
+      "errors": 0
+    },
+    {
+      "parallelism": 11,
+      "avg_gen_speed": 2.06,
+      "total_throughput": 21.76,
+      "avg_ttft_ms": 5436.6,
+      "wall_time_ms": 170336.6,
+      "memory_mb": 15816.8,
+      "swap_used_mb": 2557.4,
+      "page_outs": 148,
+      "errors": 0
+    },
+    {
+      "parallelism": 12,
+      "avg_gen_speed": 1.65,
+      "total_throughput": 19.07,
+      "avg_ttft_ms": 6596.9,
+      "wall_time_ms": 211987.8,
+      "memory_mb": 16140.6,
+      "swap_used_mb": 1917.4,
+      "page_outs": 95,
+      "errors": 0
+    },
+    {
+      "parallelism": 13,
+      "avg_gen_speed": 1.35,
+      "total_throughput": 16.96,
+      "avg_ttft_ms": 7973.7,
+      "wall_time_ms": 258941.6,
+      "memory_mb": 15009.0,
+      "swap_used_mb": 1909.4,
+      "page_outs": 46,
+      "errors": 0
+    },
+    {
+      "parallelism": 14,
+      "avg_gen_speed": 1.32,
+      "total_throughput": 17.79,
+      "avg_ttft_ms": 8445.9,
+      "wall_time_ms": 265886.6,
+      "memory_mb": 15319.6,
+      "swap_used_mb": 1885.4,
+      "page_outs": 59,
+      "errors": 0
+    },
+    {
+      "parallelism": 15,
+      "avg_gen_speed": 1.24,
+      "total_throughput": 17.88,
+      "avg_ttft_ms": 9045.4,
+      "wall_time_ms": 283467.2,
+      "memory_mb": 15241.4,
+      "swap_used_mb": 1885.4,
+      "page_outs": 10,
+      "errors": 0
+    },
+    {
+      "parallelism": 16,
+      "avg_gen_speed": 1.13,
+      "total_throughput": 17.47,
+      "avg_ttft_ms": 9558.9,
+      "wall_time_ms": 309500.9,
+      "memory_mb": 15269.5,
+      "swap_used_mb": 1885.4,
+      "page_outs": 129,
+      "errors": 0
+    }
+  ]
+}
